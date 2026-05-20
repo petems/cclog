@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/annenpolka/cclog/internal/formatter"
+	"github.com/annenpolka/cclog/internal/formatter/redact"
 	"github.com/annenpolka/cclog/internal/parser"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -193,9 +194,11 @@ func GeneratePreview(jsonlPath string, enableFiltering bool) (string, error) {
 
 	filteredLog := formatter.FilterConversationLog(log, enableFiltering)
 
+	r, _ := redact.Default()
 	markdown := formatter.FormatConversationToMarkdown(filteredLog, formatter.FormatOptions{
 		ShowUUID:         false,
 		ShowPlaceholders: !enableFiltering, // Show placeholders when filtering is disabled (--include-all equivalent)
+		Redactor:         r,
 	})
 
 	return markdown, nil

@@ -48,6 +48,8 @@ cclog [OPTIONS] [input]
 - `--include-all` - Include all messages in the output (disables filtering of empty/system messages).
 - `--show-uuid` - Show the UUID metadata for each message in the output.
 - `--show-title` - Show the conversation title as a header in the output.
+- `--no-redact` - Disable secret redaction. By default, cclog scans rendered content with the [gitleaks](https://github.com/gitleaks/gitleaks) default ruleset and replaces detected secrets (AWS keys, GitHub PATs, private keys, etc.) with `[REDACTED:<rule-id>]`. Redaction is best-effort — review output before sharing.
+- `--redact` - Force redaction on (default).
 - `--tui` - Force the application to start in interactive TUI mode.
 - `-r, --recursive` - Enable recursive search for `.jsonl` files within the TUI. This is on by default if no input path is given or if `--path` is used.
 - `--path PATH` - Start the TUI in the specified directory path (enables recursive search by default).

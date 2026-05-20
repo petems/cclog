@@ -10,6 +10,7 @@ import (
 
 	"github.com/annenpolka/cclog/internal/domain"
 	"github.com/annenpolka/cclog/internal/formatter"
+	"github.com/annenpolka/cclog/internal/formatter/redact"
 	"github.com/annenpolka/cclog/internal/parser"
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
@@ -670,9 +671,11 @@ func convertJSONLToMarkdown(jsonlPath string, enableFiltering bool) (string, err
 
 	filteredLog := formatter.FilterConversationLog(log, enableFiltering)
 
+	r, _ := redact.Default()
 	markdown := formatter.FormatConversationToMarkdown(filteredLog, formatter.FormatOptions{
 		ShowUUID:         false,
 		ShowPlaceholders: !enableFiltering, // Show placeholders when filtering is disabled (--include-all equivalent)
+		Redactor:         r,
 	})
 
 	return markdown, nil

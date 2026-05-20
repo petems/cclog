@@ -6,6 +6,7 @@ import (
 
     "github.com/annenpolka/cclog/internal/domain"
     "github.com/annenpolka/cclog/internal/formatter"
+    "github.com/annenpolka/cclog/internal/formatter/redact"
     "github.com/annenpolka/cclog/internal/parser"
 )
 
@@ -14,6 +15,20 @@ type Options struct {
     IncludeAll bool // when true: no filtering; also enables placeholders in content
     ShowUUID   bool
     ShowTitle  bool
+    NoRedact   bool // when true: skip secret redaction (default behavior redacts)
+}
+
+// buildRedactor returns the default Redactor unless redaction is disabled.
+// Errors loading the detector are non-fatal — redaction is best-effort.
+func buildRedactor(noRedact bool) *redact.Redactor {
+    if noRedact {
+        return nil
+    }
+    r, err := redact.Default()
+    if err != nil {
+        return nil
+    }
+    return r
 }
 
 func resolveOptions(opts ...Options) Options {
@@ -50,6 +65,7 @@ func GenerateMarkdownFromFile(filePath string, opts ...Options) (string, error) 
     md := formatter.FormatConversationToMarkdown(filtered, formatter.FormatOptions{
         ShowUUID:         o.ShowUUID,
         ShowPlaceholders: o.IncludeAll,
+        Redactor:         buildRedactor(o.NoRedact),
     })
     if o.ShowTitle {
         title := domain.ExtractTitle(filtered)
@@ -73,6 +89,7 @@ func GenerateMarkdownFromDirectory(dirPath string, opts ...Options) (string, err
     md := formatter.FormatMultipleConversationsToMarkdown(filteredLogs, formatter.FormatOptions{
         ShowUUID:         o.ShowUUID,
         ShowPlaceholders: o.IncludeAll,
+        Redactor:         buildRedactor(o.NoRedact),
     })
     if o.ShowTitle && len(filteredLogs) > 0 {
         title := domain.ExtractTitle(filteredLogs[0])

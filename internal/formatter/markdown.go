@@ -7,12 +7,15 @@ import (
 	"strings"
 
 	"github.com/annenpolka/cclog/internal/domain"
+	"github.com/annenpolka/cclog/internal/formatter/redact"
 )
 
 // FormatOptions controls how messages are formatted
 type FormatOptions struct {
 	ShowUUID         bool
 	ShowPlaceholders bool
+	// Redactor, when non-nil, scrubs secrets from rendered message content.
+	Redactor *redact.Redactor
 }
 
 // resolveOptions applies defaults when options are omitted
@@ -133,6 +136,9 @@ func formatMessage(msg domain.Message, options ...FormatOptions) string {
 
 	// Extract and format message content
 	content := ExtractMessageContent(msg.Message, opt.ShowPlaceholders)
+	if opt.Redactor != nil {
+		content = opt.Redactor.RedactString(content)
+	}
 	if content != "" {
 		sb.WriteString(content)
 		sb.WriteString("\n\n")

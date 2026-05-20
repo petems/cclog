@@ -20,6 +20,7 @@ type Config struct {
 	TUIMode     bool
 	Recursive   bool
 	ShowTitle   bool
+	NoRedact    bool
 }
 
 // ParseArgs parses command-line arguments and returns configuration
@@ -65,6 +66,10 @@ func ParseArgs(args []string) (Config, error) {
 				config.ShowUUID = true
 			case "--show-title":
 				config.ShowTitle = true
+			case "--no-redact":
+				config.NoRedact = true
+			case "--redact":
+				config.NoRedact = false
 			case "--tui":
 				config.TUIMode = true
 			case "-r", "--recursive":
@@ -147,6 +152,7 @@ func RunCommand(config Config) (string, error) {
 		IncludeAll: config.IncludeAll,
 		ShowUUID:   config.ShowUUID,
 		ShowTitle:  config.ShowTitle,
+		NoRedact:   config.NoRedact,
 	}
 
 	var markdown string
@@ -203,6 +209,8 @@ OPTIONS:
     --include-all      Include all messages (no filtering of empty/system messages)
     --show-uuid        Show UUID metadata for each message
     --show-title       Show conversation title as header
+    --no-redact        Disable secret redaction (gitleaks ruleset, on by default)
+    --redact           Force secret redaction on (default)
     --tui              Open interactive file picker (TUI mode)
     -r, --recursive    Recursively search for .jsonl files and open TUI mode
     --path PATH        Specify directory path for TUI mode
