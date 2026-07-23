@@ -4,10 +4,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/annenpolka/cclog/internal/formatter"
-	"github.com/annenpolka/cclog/internal/parser"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/petems/claudger/internal/formatter"
+	"github.com/petems/claudger/internal/parser"
 	"github.com/philistino/teacup/markdown"
 )
 

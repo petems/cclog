@@ -3,8 +3,8 @@ package filepicker
 import (
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestModelUpdatePreviewSize(t *testing.T) {

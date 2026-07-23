@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -313,55 +313,115 @@ func min(a, b int) int {
 	return b
 }
 
-func TestGetDefaultTUIDirectory(t *testing.T) {
-	defaultDir := getDefaultTUIDirectory()
+func TestGetGlobalProjectsDir(t *testing.T) {
+	dir := getGlobalProjectsDir()
 
 	// Should contain either .claude/projects or .config/claude/projects
-	hasClaudeProjects := strings.Contains(defaultDir, ".claude/projects")
-	hasConfigClaudeProjects := strings.Contains(defaultDir, ".config/claude/projects")
+	hasClaudeProjects := strings.Contains(dir, ".claude/projects")
+	hasConfigClaudeProjects := strings.Contains(dir, ".config/claude/projects")
 
 	if !hasClaudeProjects && !hasConfigClaudeProjects {
-		t.Errorf("Default directory should contain '.claude/projects' or '.config/claude/projects', got: %s", defaultDir)
+		t.Errorf("Global projects dir should contain '.claude/projects' or '.config/claude/projects', got: %s", dir)
 	}
 
 	// Should be an absolute path
-	testutil.True(t, filepath.IsAbs(defaultDir))
+	testutil.True(t, filepath.IsAbs(dir))
 }
 
-func TestGetDefaultTUIDirectory_ValidPath(t *testing.T) {
-	defaultDir := getDefaultTUIDirectory()
+func TestGetGlobalProjectsDir_ValidPath(t *testing.T) {
+	dir := getGlobalProjectsDir()
 
 	// Should be a valid path format
-	testutil.Diff(t, false, defaultDir == "")
+	testutil.Diff(t, false, dir == "")
 
 	// Should end with projects
-	testutil.True(t, strings.HasSuffix(defaultDir, "projects"))
+	testutil.True(t, strings.HasSuffix(dir, "projects"))
 }
 
-func TestGetDefaultTUIDirectory_FallbackBehavior(t *testing.T) {
+func TestGetGlobalProjectsDir_FallbackBehavior(t *testing.T) {
 	// Create a temporary directory to simulate user home
 	tempHome := t.TempDir()
-	originalHome := os.Getenv("HOME")
-
-	defer func() {
-		// Restore original HOME
-		os.Setenv("HOME", originalHome)
-	}()
+	t.Setenv("HOME", tempHome)
 
 	// Test case 1: When .claude directory exists, it should be preferred
-	os.Setenv("HOME", tempHome)
 	claudeDir := filepath.Join(tempHome, ".claude")
 	if err := os.MkdirAll(claudeDir, 0755); err != nil {
 		t.Fatalf("Failed to create .claude directory: %v", err)
 	}
 
-	result := getDefaultTUIDirectory()
+	result := getGlobalProjectsDir()
 	expected := filepath.Join(tempHome, ".claude", "projects")
 	testutil.Diff(t, expected, result)
 
 	// Test case 2: When .claude directory doesn't exist, should fallback to .config/claude
 	os.RemoveAll(claudeDir)
-	result = getDefaultTUIDirectory()
+	result = getGlobalProjectsDir()
 	expected = filepath.Join(tempHome, ".config", "claude", "projects")
 	testutil.Diff(t, expected, result)
+}
+
+func TestEncodedProjectDir(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("HOME", tempHome)
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("os.Getwd: %v", err)
+	}
+	got, ok := encodedProjectDir()
+	testutil.True(t, ok)
+	encoded := strings.ReplaceAll(cwd, string(os.PathSeparator), "-")
+	want := filepath.Join(tempHome, ".claude", "projects", encoded)
+	testutil.Diff(t, want, got)
+}
+
+func TestResolveDefaultTUIDirectory_CWDPrefersScoped(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("HOME", tempHome)
+
+	scoped, ok := encodedProjectDir()
+	testutil.True(t, ok)
+	if err := os.MkdirAll(scoped, 0755); err != nil {
+		t.Fatalf("Failed to create scoped dir: %v", err)
+	}
+
+	got := resolveDefaultTUIDirectory(false)
+	testutil.Diff(t, scoped, got)
+}
+
+func TestResolveDefaultTUIDirectory_GlobalIgnoresScoped(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("HOME", tempHome)
+
+	// Populate BOTH the scoped and global dirs; --global must ignore scoped.
+	scoped, _ := encodedProjectDir()
+	_ = os.MkdirAll(scoped, 0755)
+	global := filepath.Join(tempHome, ".claude", "projects")
+	_ = os.MkdirAll(global, 0755)
+
+	got := resolveDefaultTUIDirectory(true)
+	testutil.Diff(t, global, got)
+}
+
+func TestParseArgs_HideTools(t *testing.T) {
+	cfg, err := ParseArgs([]string{"claudger", "--hide-tools", "some.jsonl"})
+	testutil.Diff(t, false, err != nil)
+	testutil.True(t, cfg.HideTools)
+}
+
+func TestParseArgs_Global(t *testing.T) {
+	cfg, err := ParseArgs([]string{"claudger", "--global"})
+	testutil.Diff(t, false, err != nil)
+	testutil.True(t, cfg.Global)
+	testutil.True(t, cfg.TUIMode)
+}
+
+func TestParseArgs_SummariseSubcommand(t *testing.T) {
+	cfg, err := ParseArgs([]string{"claudger", "summarise", "--since", "1d", "--api", "--model", "claude-opus-4-8", "-o", "/tmp/out.md"})
+	testutil.Diff(t, false, err != nil)
+	testutil.Diff(t, "summarise", cfg.Subcommand)
+	testutil.Diff(t, "1d", cfg.SummariseSince)
+	testutil.True(t, cfg.SummariseAPI)
+	testutil.Diff(t, "claude-opus-4-8", cfg.SummariseModel)
+	testutil.Diff(t, "/tmp/out.md", cfg.OutputPath)
 }

@@ -1,18 +1,34 @@
 package formatter
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
 
-	"github.com/annenpolka/cclog/internal/domain"
+	"github.com/petems/claudger/internal/domain"
 )
 
 // FormatOptions controls how messages are formatted
 type FormatOptions struct {
 	ShowUUID         bool
 	ShowPlaceholders bool
+	// HideTools suppresses inline rendering of tool_use / tool_result blocks.
+	// When false (default) the Markdown output includes fenced blocks for tool
+	// calls and their results; when true the output reverts to the upstream
+	// behavior of only surfacing tools via placeholders (or omitting them).
+	HideTools bool
+}
+
+// ExtractOptions controls how ExtractMessageContent turns Claude's nested
+// message payload into a string. It is the underlying options struct behind
+// the varargs-style ExtractMessageContent shim.
+type ExtractOptions struct {
+	ShowPlaceholders bool
+	// HideTools mirrors FormatOptions.HideTools — when false, tool_use and
+	// tool_result blocks are rendered inline as fenced code.
+	HideTools bool
 }
 
 // resolveOptions applies defaults when options are omitted
@@ -132,7 +148,10 @@ func formatMessage(msg domain.Message, options ...FormatOptions) string {
 	sb.WriteString(fmt.Sprintf("**Time:** %s\n\n", localTime.Format("2006-01-02 15:04:05")))
 
 	// Extract and format message content
-	content := ExtractMessageContent(msg.Message, opt.ShowPlaceholders)
+	content := ExtractMessageContentWithOptions(msg.Message, ExtractOptions{
+		ShowPlaceholders: opt.ShowPlaceholders,
+		HideTools:        opt.HideTools,
+	})
 	if content != "" {
 		sb.WriteString(content)
 		sb.WriteString("\n\n")
@@ -146,23 +165,34 @@ func formatMessage(msg domain.Message, options ...FormatOptions) string {
 	return sb.String()
 }
 
-// ExtractMessageContent extracts readable content from the message field with optional informative placeholders
+// ExtractMessageContent extracts readable content from the message field with
+// optional informative placeholders. Tool_use / tool_result blocks are
+// rendered inline by default. Pass ExtractMessageContentWithOptions with
+// HideTools: true to suppress them.
 func ExtractMessageContent(message interface{}, showPlaceholders ...bool) string {
-	showPlaceholdersBool := false
+	opts := ExtractOptions{}
 	if len(showPlaceholders) > 0 {
-		showPlaceholdersBool = showPlaceholders[0]
+		opts.ShowPlaceholders = showPlaceholders[0]
 	}
+	return ExtractMessageContentWithOptions(message, opts)
+}
+
+// ExtractMessageContentWithOptions is the underlying content extractor. When
+// opts.HideTools is false (the default), tool_use and tool_result blocks in
+// Claude's array-form content are emitted as fenced code blocks alongside any
+// text parts. When opts.HideTools is true, tool blocks contribute nothing to
+// the returned string and the caller (placeholder mode) can still surface
+// them via placeholders.
+func ExtractMessageContentWithOptions(message interface{}, opts ExtractOptions) string {
 	if message == nil {
 		return ""
 	}
 
-	// Try to convert to map
 	msgMap, ok := message.(map[string]interface{})
 	if !ok {
 		return fmt.Sprintf("%v", message)
 	}
 
-	// Extract content field
 	content, exists := msgMap["content"]
 	if !exists {
 		return ""
@@ -170,7 +200,7 @@ func ExtractMessageContent(message interface{}, showPlaceholders ...bool) string
 
 	// Handle string content
 	if str, ok := content.(string); ok {
-		if showPlaceholdersBool {
+		if opts.ShowPlaceholders {
 			return generatePlaceholderForContent(str, msgMap)
 		}
 		return str
@@ -185,38 +215,51 @@ func ExtractMessageContent(message interface{}, showPlaceholders ...bool) string
 		var toolOperations []string
 
 		for _, item := range contentArray {
-			if itemMap, ok := item.(map[string]interface{}); ok {
-				if itemType, exists := itemMap["type"]; exists {
-					switch itemType {
-					case "text":
-						if text, exists := itemMap["text"]; exists {
-							if textStr, ok := text.(string); ok {
-								parts = append(parts, textStr)
-							}
-						}
-					case "tool_use":
-						hasToolUse = true
-						if toolName, exists := itemMap["name"]; exists {
-							if toolNameStr, ok := toolName.(string); ok {
-								toolNames = append(toolNames, toolNameStr)
-							}
-						}
-					case "tool_result":
-						hasToolResult = true
-						if toolUseID, exists := itemMap["tool_use_id"]; exists {
-							if toolID, ok := toolUseID.(string); ok {
-								toolOperations = append(toolOperations, toolID)
-							}
-						}
+			itemMap, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			itemType, exists := itemMap["type"]
+			if !exists {
+				continue
+			}
+			switch itemType {
+			case "text":
+				if text, exists := itemMap["text"]; exists {
+					if textStr, ok := text.(string); ok {
+						parts = append(parts, textStr)
+					}
+				}
+			case "tool_use":
+				hasToolUse = true
+				if toolName, exists := itemMap["name"]; exists {
+					if toolNameStr, ok := toolName.(string); ok {
+						toolNames = append(toolNames, toolNameStr)
+					}
+				}
+				if !opts.HideTools {
+					if rendered := renderToolUseBlock(itemMap); rendered != "" {
+						parts = append(parts, rendered)
+					}
+				}
+			case "tool_result":
+				hasToolResult = true
+				if toolUseID, exists := itemMap["tool_use_id"]; exists {
+					if toolID, ok := toolUseID.(string); ok {
+						toolOperations = append(toolOperations, toolID)
+					}
+				}
+				if !opts.HideTools {
+					if rendered := renderToolResultBlock(itemMap); rendered != "" {
+						parts = append(parts, rendered)
 					}
 				}
 			}
 		}
 
-		result := strings.Join(parts, "\n")
-		if showPlaceholdersBool {
+		result := strings.Join(parts, "\n\n")
+		if opts.ShowPlaceholders {
 			if result == "" && (hasToolUse || hasToolResult) {
-				// Generate more specific placeholder for tool operations
 				return generatePlaceholderForToolOperation(msgMap, hasToolUse, hasToolResult, toolNames, toolOperations)
 			}
 			return generatePlaceholderForContent(result, msgMap)
@@ -225,6 +268,94 @@ func ExtractMessageContent(message interface{}, showPlaceholders ...bool) string
 	}
 
 	return fmt.Sprintf("%v", content)
+}
+
+// renderToolUseBlock formats a single tool_use content item as Markdown.
+// Bash calls get a `bash`-fenced command block (highest-value case for humans
+// reading the log); every other tool gets a `json`-fenced pretty-printed
+// input block.
+func renderToolUseBlock(item map[string]interface{}) string {
+	name, _ := item["name"].(string)
+	if name == "" {
+		name = "tool"
+	}
+
+	// Bash special-case: unwrap input.command into a bash fence.
+	if name == "Bash" {
+		if input, ok := item["input"].(map[string]interface{}); ok {
+			if cmd, ok := input["command"].(string); ok && cmd != "" {
+				desc, _ := input["description"].(string)
+				var sb strings.Builder
+				sb.WriteString(fmt.Sprintf("**🛠️ %s**", name))
+				if desc != "" {
+					sb.WriteString(fmt.Sprintf(" — %s", desc))
+				}
+				sb.WriteString("\n\n```bash\n")
+				sb.WriteString(cmd)
+				if !strings.HasSuffix(cmd, "\n") {
+					sb.WriteString("\n")
+				}
+				sb.WriteString("```")
+				return sb.String()
+			}
+		}
+	}
+
+	// Default: pretty-printed JSON of input.
+	inputJSON := "{}"
+	if input, exists := item["input"]; exists {
+		if b, err := json.MarshalIndent(input, "", "  "); err == nil {
+			inputJSON = string(b)
+		}
+	}
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("**🛠️ %s**\n\n```json\n", name))
+	sb.WriteString(inputJSON)
+	sb.WriteString("\n```")
+	return sb.String()
+}
+
+// renderToolResultBlock formats a single tool_result content item as
+// Markdown. Content can be a plain string or an array of {type:"text",text}
+// blocks; is_error flips the header.
+func renderToolResultBlock(item map[string]interface{}) string {
+	header := "**↳ Result**"
+	if isErr, ok := item["is_error"].(bool); ok && isErr {
+		header = "**↳ Error**"
+	}
+
+	body := ""
+	switch content := item["content"].(type) {
+	case string:
+		body = content
+	case []interface{}:
+		var texts []string
+		for _, c := range content {
+			cm, ok := c.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			if t, _ := cm["type"].(string); t == "text" {
+				if s, ok := cm["text"].(string); ok {
+					texts = append(texts, s)
+				}
+			}
+		}
+		body = strings.Join(texts, "\n")
+	}
+	if body == "" {
+		return fmt.Sprintf("%s *(no output)*", header)
+	}
+
+	var sb strings.Builder
+	sb.WriteString(header)
+	sb.WriteString("\n\n```\n")
+	sb.WriteString(body)
+	if !strings.HasSuffix(body, "\n") {
+		sb.WriteString("\n")
+	}
+	sb.WriteString("```")
+	return sb.String()
 }
 
 // generatePlaceholderForContent generates informative placeholders for filtered content

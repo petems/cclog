@@ -3,7 +3,7 @@ package filepicker
 import (
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestExtractSessionID(t *testing.T) {

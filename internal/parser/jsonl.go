@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/annenpolka/cclog/internal/domain"
+	"github.com/petems/claudger/internal/domain"
 )
 
 // ParseJSONLFile parses a single JSONL file and returns a ConversationLog

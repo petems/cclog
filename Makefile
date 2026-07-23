@@ -1,9 +1,9 @@
-# Makefile for cclog
+# Makefile for claudger
 
 # Variables
-BINARY_NAME=cclog
+BINARY_NAME=claudger
 BUILD_DIR=.
-CMD_DIR=./cmd/cclog
+CMD_DIR=./cmd/claudger
 PKG_LIST=$$(go list ./... | grep -v /vendor/)
 
 # Default target

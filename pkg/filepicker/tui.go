@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/annenpolka/cclog/internal/domain"
-	"github.com/annenpolka/cclog/internal/formatter"
-	"github.com/annenpolka/cclog/internal/parser"
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/petems/claudger/internal/domain"
+	"github.com/petems/claudger/internal/formatter"
+	"github.com/petems/claudger/internal/parser"
 	"golang.org/x/term"
 )
 
@@ -597,15 +597,25 @@ func openInEditor(filepath string) tea.Cmd {
 	})
 }
 
-// getEditorCommand returns the command to open a file in the default editor
+// getEditorCommand returns the command that opens a file for the user. When
+// the host application has injected an Opener (via SetOpener), that takes
+// precedence — this is how the config file's opener / opener_args reach the
+// TUI without pkg/filepicker depending on internal/config directly. When no
+// opener is injected, fall back to the historical $EDITOR / $VISUAL /
+// nano/vim/vi/emacs chain so users with neither a config file nor an
+// injected opener still get a working experience.
 func getEditorCommand(filepath string) *exec.Cmd {
-	// Get editor from environment variables
+	if openerFn != nil {
+		if cmd := openerFn(filepath); cmd != nil {
+			return cmd
+		}
+	}
+
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		editor = os.Getenv("VISUAL")
 	}
 	if editor == "" {
-		// Default editors to try
 		editors := []string{"nano", "vim", "vi", "emacs"}
 		for _, e := range editors {
 			if _, err := exec.LookPath(e); err == nil {
@@ -616,12 +626,9 @@ func getEditorCommand(filepath string) *exec.Cmd {
 	}
 
 	if editor == "" {
-		return nil // No editor found
+		return nil
 	}
-
-	// Create command to open file in editor
-	cmd := exec.Command(editor, filepath)
-	return cmd
+	return exec.Command(editor, filepath)
 }
 
 // convertAndOpenInEditor converts JSONL file to markdown and opens it in editor

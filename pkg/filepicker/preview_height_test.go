@@ -3,7 +3,7 @@ package filepicker
 import (
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestCalculatePreviewHeight(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestPreviewModel_SetContent(t *testing.T) {

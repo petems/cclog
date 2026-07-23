@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/annenpolka/cclog/internal/domain"
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/domain"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 // Red: SearchInConversation should match text inside Message.content

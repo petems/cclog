@@ -2,19 +2,39 @@ package cli
 
 import (
 	"fmt"
+	"os/exec"
 
-	"github.com/annenpolka/cclog/internal/usecase"
-	"github.com/annenpolka/cclog/pkg/filepicker"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/petems/claudger/internal/config"
+	"github.com/petems/claudger/internal/usecase"
+	"github.com/petems/claudger/pkg/filepicker"
 )
 
-// RunTUI starts the TUI file picker and returns the selected file
+// RunTUI starts the TUI file picker and returns the selected file. It loads
+// the on-disk config once and injects both the renderer and the opener into
+// the filepicker package via the SetRenderer / SetOpener seams.
 func RunTUI(config Config) (string, error) {
-	// Inject renderer so TUI uses the same pipeline as CLI/usecase
+	// Inject renderer so TUI uses the same pipeline as CLI/usecase. Tools
+	// render inline by default; --hide-tools flips it off.
 	filepicker.SetRenderer(func(path string, includeAll bool) (string, error) {
-		opts := usecase.Options{IncludeAll: includeAll, ShowUUID: false, ShowTitle: false}
+		opts := usecase.Options{
+			IncludeAll: includeAll,
+			ShowUUID:   false,
+			ShowTitle:  false,
+			HideTools:  config.HideTools,
+		}
 		return usecase.GenerateMarkdownFromPath(path, opts)
 	})
+
+	// Inject the opener. A missing / unreadable config file falls back
+	// silently to the built-in $EDITOR chain — the TUI is more useful with
+	// a broken config than a crashing entry point.
+	cfg, err := loadConfigForTUI()
+	if err == nil {
+		filepicker.SetOpener(func(path string) *exec.Cmd {
+			return cfg.OpenerCommand(path)
+		})
+	}
 
 	// Create and run the TUI model
 	model := filepicker.NewModel(config.InputPath, config.Recursive)
@@ -35,4 +55,8 @@ func RunTUI(config Config) (string, error) {
 	}
 
 	return "", fmt.Errorf("unexpected model type")
+}
+
+func loadConfigForTUI() (*config.Config, error) {
+	return config.Load()
 }

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestParseJSONLFile(t *testing.T) {

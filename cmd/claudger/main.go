@@ -4,31 +4,40 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/annenpolka/cclog/internal/cli"
+	"github.com/petems/claudger/internal/cli"
+	"github.com/petems/claudger/internal/config"
 )
 
 func main() {
-	config, err := cli.ParseArgs(os.Args)
+	c, err := cli.ParseArgs(os.Args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		fmt.Fprintf(os.Stderr, "\nUse 'cclog -h' for help.\n")
+		fmt.Fprintf(os.Stderr, "\nUse 'claudger -h' for help.\n")
 		os.Exit(1)
 	}
 
-	if config.ShowHelp {
+	if c.ShowHelp {
 		fmt.Println(cli.GetHelpText())
 		return
 	}
 
-	// Show title when starting cclog
-	if !config.ShowHelp && !config.TUIMode {
-		fmt.Println("cclog - Claude Conversation Log Converter")
-		fmt.Println("=========================================")
-		fmt.Println()
+	if c.Subcommand == "summarise" {
+		cfg, _ := config.Load() // missing / malformed config is not fatal here.
+		out, err := cli.RunSummarise(c, cfg)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		if c.OutputPath == "" {
+			fmt.Print(out)
+		} else {
+			fmt.Printf("Summary written to: %s\n", c.OutputPath)
+		}
+		return
 	}
 
-	if config.TUIMode {
-		selectedFile, err := cli.RunTUI(config)
+	if c.TUIMode {
+		selectedFile, err := cli.RunTUI(c)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "TUI Error: %v\n", err)
 			os.Exit(1)
@@ -39,8 +48,8 @@ func main() {
 			return
 		}
 
-		// Run cclog on the selected file
-		newConfig := config
+		// Run claudger on the selected file
+		newConfig := c
 		newConfig.InputPath = selectedFile
 		newConfig.TUIMode = false
 
@@ -55,26 +64,24 @@ func main() {
 			os.Exit(1)
 		}
 
-		// Print output
-		if config.OutputPath == "" {
+		if c.OutputPath == "" {
 			fmt.Print(output)
 		} else {
-			fmt.Printf("Output written to: %s\n", config.OutputPath)
+			fmt.Printf("Output written to: %s\n", c.OutputPath)
 		}
 		return
 	}
 
-	output, err := cli.RunCommand(config)
+	output, err := cli.RunCommand(c)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Only print to stdout if no output file was specified
-	if config.OutputPath == "" {
+	if c.OutputPath == "" {
 		fmt.Print(output)
 	} else {
-		fmt.Printf("Output written to: %s\n", config.OutputPath)
+		fmt.Printf("Output written to: %s\n", c.OutputPath)
 	}
 }
 

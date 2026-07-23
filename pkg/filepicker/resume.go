@@ -5,8 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/annenpolka/cclog/internal/parser"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/petems/claudger/internal/parser"
 )
 
 // execCommand is a variable that can be replaced in tests to mock os/exec.Command

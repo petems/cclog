@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/annenpolka/cclog/internal/testutil"
-	"github.com/annenpolka/cclog/pkg/filepicker"
 	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/petems/claudger/internal/testutil"
+	"github.com/petems/claudger/pkg/filepicker"
 )
 
 func TestRunTUI_WithTeatest(t *testing.T) {

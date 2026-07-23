@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/annenpolka/cclog/internal/domain"
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/domain"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestFormatConversationToMarkdownWithoutUUID(t *testing.T) {
@@ -330,13 +330,157 @@ func TestExtractMessageContentWithPlaceholders(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Test without placeholders (current behavior)
-			result := ExtractMessageContent(tt.message)
+			// Original behavior tests still expect HideTools default. Since
+			// the new default renders tools inline, force HideTools:true so
+			// these fixtures — which cover placeholder rendering paths —
+			// keep their historical semantics.
+			result := ExtractMessageContentWithOptions(tt.message, ExtractOptions{HideTools: true})
 			testutil.Diff(t, tt.expectedWithout, result)
 
-			// Test with placeholders (new behavior)
-			result = ExtractMessageContent(tt.message, tt.showPlaceholders)
+			result = ExtractMessageContentWithOptions(tt.message, ExtractOptions{
+				ShowPlaceholders: tt.showPlaceholders,
+				HideTools:        true,
+			})
 			testutil.Diff(t, tt.expectedWith, result)
 		})
+	}
+}
+
+// TestExtractMessageContent_ToolUseRendered ensures tool_use blocks emit
+// fenced code (bash special-case for Bash, JSON fallback otherwise) when
+// HideTools is false.
+func TestExtractMessageContent_ToolUseRendered(t *testing.T) {
+	bashMsg := map[string]interface{}{
+		"role": "assistant",
+		"content": []interface{}{
+			map[string]interface{}{
+				"type": "tool_use",
+				"id":   "toolu_bash",
+				"name": "Bash",
+				"input": map[string]interface{}{
+					"command":     "ls -la",
+					"description": "list dir",
+				},
+			},
+		},
+	}
+	got := ExtractMessageContentWithOptions(bashMsg, ExtractOptions{})
+	if !strings.Contains(got, "**🛠️ Bash**") {
+		t.Errorf("expected Bash header, got: %q", got)
+	}
+	if !strings.Contains(got, "list dir") {
+		t.Errorf("expected description in Bash header, got: %q", got)
+	}
+	if !strings.Contains(got, "```bash\nls -la\n```") {
+		t.Errorf("expected bash-fenced command, got: %q", got)
+	}
+
+	// Non-Bash tool: JSON fence.
+	lsMsg := map[string]interface{}{
+		"role": "assistant",
+		"content": []interface{}{
+			map[string]interface{}{
+				"type":  "tool_use",
+				"id":    "toolu_ls",
+				"name":  "LS",
+				"input": map[string]interface{}{"path": "/tmp"},
+			},
+		},
+	}
+	got = ExtractMessageContentWithOptions(lsMsg, ExtractOptions{})
+	if !strings.Contains(got, "**🛠️ LS**") {
+		t.Errorf("expected LS header, got: %q", got)
+	}
+	if !strings.Contains(got, "```json") {
+		t.Errorf("expected json fence, got: %q", got)
+	}
+	if !strings.Contains(got, "\"path\": \"/tmp\"") {
+		t.Errorf("expected input path in JSON, got: %q", got)
+	}
+
+	// HideTools=true suppresses the block entirely.
+	got = ExtractMessageContentWithOptions(lsMsg, ExtractOptions{HideTools: true})
+	if got != "" {
+		t.Errorf("HideTools should suppress tool_use, got: %q", got)
+	}
+}
+
+// TestExtractMessageContent_ToolResultRendered ensures tool_result blocks
+// render both string and array-form content and switch to an error header
+// when is_error is true.
+func TestExtractMessageContent_ToolResultRendered(t *testing.T) {
+	strMsg := map[string]interface{}{
+		"role": "user",
+		"content": []interface{}{
+			map[string]interface{}{
+				"type":        "tool_result",
+				"tool_use_id": "toolu_bash",
+				"content":     "hello from stdout",
+			},
+		},
+	}
+	got := ExtractMessageContentWithOptions(strMsg, ExtractOptions{})
+	if !strings.Contains(got, "**↳ Result**") {
+		t.Errorf("expected result header, got: %q", got)
+	}
+	if !strings.Contains(got, "hello from stdout") {
+		t.Errorf("expected result body, got: %q", got)
+	}
+
+	// Array-form content (Claude's frequent form) with is_error → Error header.
+	errMsg := map[string]interface{}{
+		"role": "user",
+		"content": []interface{}{
+			map[string]interface{}{
+				"type":        "tool_result",
+				"tool_use_id": "toolu_ls",
+				"is_error":    true,
+				"content": []interface{}{
+					map[string]interface{}{"type": "text", "text": "permission denied"},
+				},
+			},
+		},
+	}
+	got = ExtractMessageContentWithOptions(errMsg, ExtractOptions{})
+	if !strings.Contains(got, "**↳ Error**") {
+		t.Errorf("expected error header on is_error, got: %q", got)
+	}
+	if !strings.Contains(got, "permission denied") {
+		t.Errorf("expected error body, got: %q", got)
+	}
+}
+
+// TestFormatConversationToMarkdown_HideToolsFlag verifies the option
+// propagates from FormatOptions.HideTools through to the rendered document.
+func TestFormatConversationToMarkdown_HideToolsFlag(t *testing.T) {
+	ts, _ := time.Parse(time.RFC3339, "2025-07-06T05:01:29.618Z")
+	log := &domain.ConversationLog{
+		FilePath: "/tmp/t.jsonl",
+		Messages: []domain.Message{{
+			Type:      "assistant",
+			UUID:      "u1",
+			Timestamp: ts,
+			Message: map[string]interface{}{
+				"role": "assistant",
+				"content": []interface{}{
+					map[string]interface{}{
+						"type": "tool_use", "name": "Bash",
+						"input": map[string]interface{}{"command": "echo hi"},
+					},
+				},
+			},
+		}},
+	}
+
+	// Default: HideTools=false → tool block rendered.
+	md := FormatConversationToMarkdown(log)
+	if !strings.Contains(md, "echo hi") {
+		t.Errorf("default should render Bash command, got: %q", md)
+	}
+
+	// HideTools=true → tool block suppressed.
+	md = FormatConversationToMarkdown(log, FormatOptions{HideTools: true})
+	if strings.Contains(md, "echo hi") {
+		t.Errorf("HideTools=true should suppress tool block, got: %q", md)
 	}
 }

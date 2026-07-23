@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestDirectorySelectionHandling(t *testing.T) {

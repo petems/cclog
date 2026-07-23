@@ -1,0 +1,15 @@
+claudger
+
+This project is a fork of cclog (https://github.com/annenpolka/cclog).
+
+Original work:
+  Copyright (c) 2025 cclog contributors
+  Licensed under the MIT License. See LICENSE for the full text.
+
+Modifications:
+  Copyright (c) 2026 Peter Souter and the claudger contributors
+  Licensed under the MIT License. See LICENSE for the full text.
+
+The upstream LICENSE and copyright notice are preserved verbatim in the LICENSE
+file, as required by the MIT License. All modifications are also released under
+the MIT License.

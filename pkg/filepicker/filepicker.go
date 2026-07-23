@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/annenpolka/cclog/internal/domain"
-	"github.com/annenpolka/cclog/internal/formatter"
-	"github.com/annenpolka/cclog/internal/parser"
+	"github.com/petems/claudger/internal/domain"
+	"github.com/petems/claudger/internal/formatter"
+	"github.com/petems/claudger/internal/parser"
 )
 
 type FileInfo struct {

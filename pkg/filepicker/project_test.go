@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/annenpolka/cclog/internal/testutil"
+	"github.com/petems/claudger/internal/testutil"
 )
 
 func TestExtractProjectName(t *testing.T) {
